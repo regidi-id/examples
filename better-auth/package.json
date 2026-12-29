@@ -1,0 +1,1 @@
+{"name":"atelier","private":true,"type":"module","dependencies":{"better-auth":"1.7.17"},"scripts":{"start":"node --env-file=.env.regidi.local server.mjs"}}

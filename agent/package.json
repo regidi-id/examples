@@ -1,0 +1,6 @@
+{
+  "name": "agent-login-test",
+  "private": true,
+  "type": "module",
+  "scripts": { "start": "node --env-file=.env.regidi.local server.mjs" }
+}

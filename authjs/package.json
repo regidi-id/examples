@@ -1,0 +1,8 @@
+{
+  "name": "authjs-studio",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@auth/core": "0.41.3"
+  }
+}
