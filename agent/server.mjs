@@ -33,5 +33,5 @@ const handler = trial(client, Number(TX_SECONDS), {
     records.delete(key);
     return item;
   },
-});
+}, {allowEmail:process.env.REGIDI_ALLOW_EMAIL==="true"});
 createServer(handler).listen(Number(PORT), BIND_HOST, () => console.log("Agent test ready"));
