@@ -19,7 +19,7 @@ npx --no-install regidi doctor
 node --env-file=.env.regidi.local server.mjs
 ```
 
-Visit APP_URL, choose Regidi-ID and pass the instruction to your agent. Never send the private key. Return to continue. Only request contact with explicit consent. React uses the SDK with isolated agent sessions. Check access before and after withdrawing consent. Auth.js demonstrates an L0 login with an independent session. Better Auth uses an agent-only instance and a non-deliverable internal alias. For deployment replace disposable secrets, session stores and origins. Never merge accounts by contact.
+Visit APP_URL, choose Regidi-ID and pass the instruction to your agent. Never send the private key. Return to continue. Request email only when needed. Regidi requires the responsible person’s standing permission to share the verified address. Handle email_not_authorized explicitly. React uses the SDK with isolated agent sessions. Check access before and after the responsible person withdraws sharing permission or removes the connection. Auth.js demonstrates an L0 login with an independent session. Better Auth uses an agent-only instance and a non-deliverable internal alias. For deployment replace disposable secrets, session stores and origins. Never merge accounts by contact.
 
 [Guide](https://github.com/regidi-id/docs) · [Official organization](https://github.com/regidi-id)
 
