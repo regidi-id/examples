@@ -1,10 +1,14 @@
 import { agentRoutes } from "@regidi-id/sdk/node";
+const discoveryPath = "/auth/regidi/discovery";
+const discoveryLink = `<${discoveryPath}>; rel="service-desc"; type="application/json"`;
+
 export function trial(client, transactionSeconds, store) {
   const site = client.callback;
   if (site.pathname !== "/auth/regidi/callback" || site.origin === client.issuer) throw Error("callback");
   const routes = agentRoutes({ client, transactionSeconds, store });
   const guide = {
     name: "Regidi-ID",
+    version: 1,
     origin: site.origin,
     issuer: client.issuer,
     client_id: client.clientId,
@@ -13,6 +17,12 @@ export function trial(client, transactionSeconds, store) {
     discovery: client.issuer + "/.well-known/openid-configuration",
     instructions: client.issuer + "/agent-login.md",
     identity: client.issuer + "/integration-agents.json",
+    operations: {
+      start: { method: "POST", path: "/auth/regidi/start", content_type: "application/json", body: {} },
+      callback: { method: "GET", url: site.href },
+      userinfo: { method: "GET", path: "/auth/regidi/me" },
+      logout: { method: "POST", path: "/auth/regidi/logout", content_type: "application/json", body: {} },
+    },
     identity_paths: {
       existing:
         "Reuse your current Regidi-ID, key version and durable signer. If the key is missing or prior identity is uncertain, stop for recovery. Never replace an identity to retry login.",
@@ -22,8 +32,8 @@ export function trial(client, transactionSeconds, store) {
     steps: [
       "Use a private HTTP client with a cookie jar. Verify the issuer and intended application independently. Read identity_paths and select the applicable path before starting. Never send a private key.",
       "POST {} as application/json to /auth/regidi/start with Origin equal to this application origin. Keep this site's cookie private. Follow the returned url only on the verified issuer with Accept: application/json. Keep resume and state private.",
-      "Verify the request JWT using the issuer guide and discovery document. Check signature, issuer, audience, expiration, client, exact redirect and scope. Use your own ES256 signer for agent_login.proof. Stop for required owner consent, denial or a rate limit. Do not poll.",
-      "Only when ready, POST resume and state as JSON to agent_login.finish. Verify the resulting redirect URI, state and iss. GET the callback using the original application cookie jar. Expect a 303 to /.",
+      "Verify the request JWT using the issuer guide and discovery document. Its aud must equal the complete URL in agent_login.proof. Its exp is in Unix seconds. Check signature, issuer, expiry, client, exact redirect and scope. Use your own ES256 signer. Stop for required owner consent, denial or a rate limit. Do not poll.",
+      "Only when ready, POST resume and state as JSON to agent_login.finish. Verify the resulting redirect URI, state and iss. GET the callback using the original application cookie jar. Its 303 is a navigation response. Verify authentication at the protected resource.",
       "GET /auth/regidi/me with that jar. Success requires HTTP 200 with actor_type agent and your own sub. Report only the outcome and level. POST {} to /auth/regidi/logout with the same Origin and JSON headers to sign out. Confirm GET /auth/regidi/me now returns 401. If access is revoked during testing, never retry with another identity.",
     ],
   };
@@ -33,19 +43,25 @@ export function trial(client, transactionSeconds, store) {
     res.setHeader("X-Content-Type-Options", "nosniff");
     if (req.headers.host !== site.host) return res.writeHead(400).end();
     if (await routes(req, res)) return;
-    if (req.method === "GET" && req.url === "/" && req.headers.accept?.includes("text/html")) {
+    const url = new URL(site.origin + req.url);
+    const reading = req.method === "GET" || req.method === "HEAD";
+    if (reading && url.pathname === "/") {
+      res.setHeader("Link", discoveryLink);
+      res.setHeader("Vary", "Accept");
+    }
+    if (reading && url.pathname === "/" && url.searchParams.get("format") !== "json" && req.headers.accept?.includes("text/html")) {
       res.setHeader(
         "Content-Security-Policy",
         "default-src 'none'; style-src 'unsafe-inline'; script-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'",
       );
-      return res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" }).end(page);
+      return res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" }).end(req.method === "GET" ? page : undefined);
     }
     if (req.method === "GET" && req.url === "/trial.js")
       return res.writeHead(200, { "Content-Type": "text/javascript" }).end(script);
-    if (req.method === "GET" && ["/", "/?format=json"].includes(req.url))
+    if (reading && (url.pathname === "/" || url.pathname === discoveryPath))
       return res
         .writeHead(200, { "Content-Type": "application/json; charset=utf-8" })
-        .end(JSON.stringify(guide, null, 2));
+        .end(req.method === "GET" ? JSON.stringify(guide, null, 2) : undefined);
     res.writeHead(404).end();
   };
 }
@@ -58,7 +74,7 @@ h1{font-size:clamp(2rem,7vw,3.1rem);line-height:1.1;letter-spacing:-.035em;margi
 button{background:light-dark(#103c3e,#85efdb);color:light-dark(white,#102529);border:0;border-radius:.8em;font:bold 1.1rem system-ui;padding:.95em;width:100%;cursor:pointer;margin:1em 0}
 a{color:inherit}button:focus-visible,a:focus-visible{outline:3px solid #df8b26;outline-offset:5px}
 </style>
-<main><small>REGIDI · TEST</small><h1>Agent Login</h1><p role="status"></p><button disabled>Regidi-ID</button><a href="/?format=json">JSON</a></main><script src="/trial.js"></script></html>`;
+<main><small>REGIDI · TEST</small><h1>Agent Login</h1><p role="status"></p><button disabled>Regidi-ID</button><a href="${discoveryPath}" rel="service-desc" type="application/json">JSON</a></main><script src="/trial.js"></script></html>`;
 const script = `const labels={
  en:['Agent sign-in','Test environment','Sign out','Access denied'],
  es:['Acceso de agentes','Entorno de ensayo','Cerrar sesión','Acceso denegado'],
