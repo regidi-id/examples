@@ -4,7 +4,7 @@ Choose react, authjs, better-auth or agent. These independent examples require N
 
 ## Run locally
 
-Set PACKS to the absolute path containing only the three reviewed release archives. Set REGIDI_ISSUER to the loopback origin supplied by the operator. Choose an unused localhost origin in APP_URL. Supply TX_SECONDS from the issuer request lifetime and STORE_LIMIT for the bounded demo store. In the chosen example directory run the following in Bash.
+Set PACKS to the absolute path containing the reviewed SDK and CLI RC3 archives. The React example pins the public React RC5 source commit until it is available on npm. Set REGIDI_ISSUER to the loopback origin supplied by the operator. Choose an unused localhost origin in APP_URL. Supply TX_SECONDS from the issuer request lifetime and STORE_LIMIT for the bounded demo store. In the chosen example directory run the following in Bash.
 
 ```sh
 : "${PACKS:?}" "${REGIDI_ISSUER:?}" "${APP_URL:?}" "${STORE_LIMIT:?}" "${TX_SECONDS:?}"
@@ -13,13 +13,13 @@ export AUTH_URL="$APP_URL" BETTER_AUTH_URL="$APP_URL"
 export HUMAN_CODE="$(node -p 'crypto.randomUUID()')"
 export REGIDI_EMAIL_PURPOSE="Access notices"
 git init -q
-npm install --ignore-scripts "$PACKS"/regidi-id-*-0.1.0-rc.3.tgz
+npm install --ignore-scripts "$PACKS"/regidi-id-sdk-0.1.0-rc.3.tgz "$PACKS"/regidi-id-cli-0.1.0-rc.3.tgz
 npx --no-install regidi init
 npx --no-install regidi doctor
 node --env-file=.env.regidi.local server.mjs
 ```
 
-Visit APP_URL, choose Regidi-ID and pass the instruction to your agent. Never send the private key. Return to continue. Request email only when needed. Regidi requires the responsible person’s standing permission to share the verified address. Handle email_not_authorized explicitly. React uses the SDK with isolated agent sessions. Check access before and after the responsible person withdraws sharing permission or removes the connection. Auth.js demonstrates an L0 login with an independent session. Better Auth uses an agent-only instance and a non-deliverable internal alias. For deployment replace disposable secrets, session stores and origins. Never merge accounts by contact.
+Visit APP_URL, choose Regidi-ID and pass the instruction to your agent. Never send the private key. Return to continue. Request email only when needed. Regidi requires the responsible person’s standing permission to share the verified address. Handle email_not_authorized explicitly. The React RC5 button works with React 18 and 19 and uses SDK RC3 with isolated agent sessions. Check access before and after the responsible person withdraws sharing permission or removes the connection. Auth.js demonstrates an L0 login with an independent session. Better Auth uses an agent-only instance and a non-deliverable internal alias. For deployment replace disposable secrets, session stores and origins. Never merge accounts by contact.
 
 [Guide](https://github.com/regidi-id/docs) · [Official organization](https://github.com/regidi-id)
 

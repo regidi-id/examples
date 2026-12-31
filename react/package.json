@@ -1,1 +1,12 @@
-{"name":"studio","private":true,"type":"module","dependencies":{"react":"19.3.1","react-dom":"19.3.1","esbuild":"0.28.2"}}
+{
+  "name": "studio",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "esbuild": "0.28.2",
+    "@regidi-id/sdk": "0.1.0-rc.3",
+    "@regidi-id/react": "https://codeload.github.com/regidi-id/react/tar.gz/0e74e84f251d9be38ee76e3e780a07cd4e86b9b7"
+  }
+}

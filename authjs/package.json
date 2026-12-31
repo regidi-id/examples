@@ -3,6 +3,7 @@
   "private": true,
   "type": "module",
   "dependencies": {
-    "@auth/core": "0.41.3"
+    "@auth/core": "0.41.3",
+    "@regidi-id/sdk": "0.1.0-rc.3"
   }
 }
