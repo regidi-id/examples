@@ -1,9 +1,10 @@
-// A read-only example. Pass the existing non-exportable P-256 CryptoKey.
-// For a retry keep "command" unchanged and sign again with a new nonce.
-export async function readBudget({ origin, agent, version, currency, operation, privateKey, transport = fetch }) {
-  const command = JSON.stringify({ kind: "summary", agent, currency, operation, request: crypto.randomUUID() });
+// For a retry keep the request UUID and command fields unchanged.
+// Each attempt has its own signed nonce.
+export async function requestSpending({ origin, agent, version, input, privateKey, transport = fetch }) {
+  const command = JSON.stringify({ ...input, agent });
   const endpoint = new URL("/api/v1/integration/spending", origin);
-  if (endpoint.protocol !== "https:" && !["localhost", "127.0.0.1"].includes(endpoint.hostname)) {
+  const loopback = endpoint.protocol === "http:" && ["localhost", "127.0.0.1"].includes(endpoint.hostname);
+  if ((endpoint.protocol !== "https:" && !loopback) || endpoint.username || endpoint.password) {
     throw new Error("HTTPS required");
   }
   const issued = Date.now();
@@ -36,4 +37,11 @@ export async function readBudget({ origin, agent, version, currency, operation, 
   });
   if (!response.ok) throw new Error("Regidi HTTP " + response.status);
   return response.json();
+}
+
+export function readBudget({ currency, operation, ...options }) {
+  return requestSpending({
+    ...options,
+    input: { kind: "summary", currency, operation, request: crypto.randomUUID() },
+  });
 }

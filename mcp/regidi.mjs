@@ -2,7 +2,7 @@ import { constants } from "node:fs";
 import { open } from "node:fs/promises";
 import { createHash, randomBytes } from "node:crypto";
 import { isAbsolute } from "node:path";
-import { readBudget } from "./budget.mjs";
+import { readBudget, requestSpending } from "./budget.mjs";
 
 const suite = { name: "ECDSA", namedCurve: "P-256" };
 const agentPattern = /^ag_[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
@@ -27,6 +27,7 @@ async function keyFromFile(path) {
         throw new Error("Expected a private P-256 JWK");
       return {
         thumb: hash(JSON.stringify({crv,kty,x,y})),
+        publicKey:{kty,crv,x,y},
         privateKey: await crypto.subtle.importKey("jwk",{kty,crv,x,y,d},suite,false,["sign"]),
       };
     } finally { bytes.fill(0); }
@@ -83,27 +84,43 @@ export async function connect(env) {
     return boundedJSON(response);
   }
   const post = (path,body) => wire(origin+route+path,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});
+  const spendingTransport = async (url, init) => Response.json(await wire(url, init));
+  const spendingOptions = { origin, agent, version, privateKey, transport: spendingTransport };
+
+  async function prove(purpose, next) {
+    const nonce = randomBytes(32).toString("base64url");
+    const expiresAt = Date.now()+90000;
+    const initiation = JSON.stringify(["regidi-agent-init-v1",origin,origin+route+"challenges",purpose,agent,nonce,expiresAt,next?.thumb ?? null]);
+    const challenge = await post("challenges",{purpose,agentId:agent,...(next && {publicKey:next.publicKey}),
+      initiation:{nonce,expiresAt,signature:await sign(privateKey,initiation)}});
+    const challengeId = hash(initiation);
+    const expected = JSON.stringify(["regidi-agent-proof-v1",origin,origin+route+"proofs",purpose,challengeId,agent,agent,version,thumb,next?.thumb ?? null,expiresAt]);
+    if (challenge?.algorithm !== "ES256" || challenge.challengeId !== challengeId ||
+        challenge.expiresAt !== expiresAt || challenge.payload !== expected || expiresAt <= Date.now())
+      throw new Error("Regidi challenge does not match the configured identity and key version");
+    return post("proofs",{challengeId,signature:await sign(privateKey,expected),
+      ...(next && {newSignature:await sign(next.privateKey,expected)})});
+  }
 
   return {
     identity: () => serial(async () => {
-      const nonce = randomBytes(32).toString("base64url");
-      const expiresAt = Date.now()+90000;
-      const initiation = JSON.stringify(["regidi-agent-init-v1",origin,origin+route+"challenges","identity",agent,nonce,expiresAt,null]);
-      const challenge = await post("challenges",{purpose:"identity",agentId:agent,
-        initiation:{nonce,expiresAt,signature:await sign(privateKey,initiation)}});
-      const challengeId = hash(initiation);
-      const expected = JSON.stringify(["regidi-agent-proof-v1",origin,origin+route+"proofs","identity",challengeId,agent,agent,version,thumb,null,expiresAt]);
-      if (challenge?.algorithm !== "ES256" || challenge.challengeId !== challengeId ||
-          challenge.expiresAt !== expiresAt || challenge.payload !== expected || expiresAt <= Date.now())
-        throw new Error("Regidi challenge does not match the configured identity and key version");
-      const result = await post("proofs",{challengeId,signature:await sign(privateKey,expected)});
+      const result = await prove("identity");
       if (result?.id !== agent || result.keyVersion !== version || !["L0","L1"].includes(result.level) || result.state !== "active")
         throw new Error("Unexpected identity response from Regidi");
       return { id:agent, level:result.level, keyVersion:version, state:result.state };
     }),
+    link: () => serial(() => prove("link")),
+    rotate: env.REGIDI_NEXT_KEY_FILE ? () => serial(async () => {
+      const next = await keyFromFile(env.REGIDI_NEXT_KEY_FILE);
+      if (next.thumb === thumb) throw new Error("The replacement key must be different");
+      return prove("rotate",next);
+    }) : undefined,
+    dispatch: proof => serial(() => {
+      if (proof.intent?.agent !== agent || proof.intent?.version !== version) throw new Error("Invalid dispatch subject");
+      return post("control",proof);
+    }),
     budget: ({currency,operation}) => serial(async () => {
-      const summary = await readBudget({origin,agent,version,currency,operation,privateKey,
-        transport: async (url,init) => Response.json(await wire(url,init))});
+      const summary = await readBudget({ ...spendingOptions, currency, operation });
       if (summary.currency !== currency || !Number.isSafeInteger(summary.validUntil) || !Number.isFinite(summary.maximum))
         throw new Error("Unexpected budget response from Regidi");
       const {available,used,reserved,maximum,validUntil,authorizationUntil,reservation} = summary;
@@ -111,6 +128,21 @@ export async function connect(env) {
         ...(operation && reservation?.operation === operation ? {reservation:{
           operation,amount:reservation.amount,currency:reservation.currency,expires:reservation.expires,source:reservation.source,
         }} : {})};
+    }),
+    spend: input => serial(async () => {
+      const result = await requestSpending({ ...spendingOptions, input });
+      const reusedReservation = input.kind === "reserve" && result?.kind === "replace" && result.reused === true;
+      if ((!reusedReservation && result?.kind !== input.kind) || result.currency !== input.currency ||
+          !Number.isSafeInteger(result.seq) || !Number.isSafeInteger(result.amount) ||
+          !["allowed", "limit", "no_plan", "recorded", "review", "uncovered", "excess"].includes(result.outcome) ||
+          (result.expires !== null && !Number.isSafeInteger(result.expires))) {
+        throw new Error("Unexpected spending response from Regidi");
+      }
+      const { seq, kind, amount, currency, outcome, expires, reused } = result;
+      return {
+        seq, kind, request: input.request, operation: input.operation, amount, currency, outcome, expires,
+        ...(reused === true ? { reused } : {}),
+      };
     }),
   };
 }

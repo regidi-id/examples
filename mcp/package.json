@@ -1,15 +1,18 @@
 {
   "name": "@regidi-id/mcp",
-  "version": "0.1.0-rc.1",
+  "version": "0.1.0-rc.2",
   "private": true,
   "description": "Local MCP adapter for the Regidi public protocol",
   "type": "module",
   "bin": {
-    "regidi-mcp": "./server.mjs"
+    "regidi-mcp": "./server.mjs",
+    "regidi-mcp-holder-connect": "./holder-connect.mjs"
   },
   "files": [
     "server.mjs",
     "regidi.mjs",
+    "holder.mjs",
+    "holder-connect.mjs",
     "budget.mjs",
     "LICENSE",
     "COPYRIGHT",
